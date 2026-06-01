@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Добавить занятие в расписание</h2>
+<p>Выберите предмет из списка:</p>
+<form method="POST">
+    {% for day_num in range(1,8) %}
+        {% set days_ru = {1:'Понедельник',2:'Вторник',3:'Среда',4:'Четверг',5:'Пятница',6:'Суббота',7:'Воскресенье'} %}
+        <div class="card mt-3">
+            <div class="card-header">{{ days_ru[day_num] }}</div>
+            <div class="card-body">
+                {% if days[day_num] %}
+                    {% for lesson in days[day_num] %}
+                        {% set type_color = lesson.lesson_type.color_code if lesson.lesson_type else 'secondary' %}
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="lesson_id" value="{{ lesson.id }}" id="lesson_{{ lesson.id }}">
+                            <label class="form-check-label" for="lesson_{{ lesson.id }}">
+                                <span class="badge bg-{{ type_color }}">{{ lesson.lesson_type.name if lesson.lesson_type else '?' }}</span>
+                                <strong>{{ lesson.subject_name }}</strong> – {{ lesson.teacher_name }} ({{ lesson.start_time.strftime('%H:%M') }}-{{ lesson.end_time.strftime('%H:%M') }})
+                            </label>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted">Нет доступных занятий</p>
+                {% endif %}
+            </div>
+        </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary mt-3">Добавить выбранное</button>
+</form>
+{% endblock %}

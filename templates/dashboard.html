@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Моё расписание, {{ current_user.first_name }}</h2>
+<p class="text-muted">{{ current_user.faculty }}, группа {{ current_user.group_number }}</p>
+
+<!-- Переключатель вида для мобильных (по умолчанию список) -->
+<div class="d-md-none mb-3">
+    <div class="btn-group w-100" role="group">
+        <button id="viewDayBtn" class="btn btn-outline-primary active">День</button>
+        <button id="viewWeekBtn" class="btn btn-outline-primary">Неделя</button>
+    </div>
+</div>
+
+<!-- Десктопное отображение (всегда таблица, на мобильных скрывается/показывается через JS) -->
+<div id="desktopView" class="d-none d-md-block">
+    {% include '_week_table.html' %}
+</div>
+
+<!-- Мобильное отображение: список по дням -->
+<div id="mobileView" class="d-md-none">
+    <div id="dayCarousel" class="carousel slide" data-bs-ride="false">
+        <div class="carousel-inner">
+            {% set days_ru = {1:'Понедельник',2:'Вторник',3:'Среда',4:'Четверг',5:'Пятница',6:'Суббота',7:'Воскресенье'} %}
+            {% for day_num in range(1,8) %}
+            <div class="carousel-item {% if loop.first %}active{% endif %}" data-day="{{ day_num }}">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">{{ days_ru[day_num] }}</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if days[day_num] %}
+                            {% for lesson in days[day_num] %}
+                                {% set type_color = lesson.lesson_type.color_code if lesson.lesson_type else 'secondary' %}
+                                <div class="lesson-card mb-2 p-2 border rounded lesson-{{ type_color }}" data-lesson-id="{{ lesson.id }}">
+                                    <strong>{{ lesson.subject_name }}</strong><br>
+                                    {{ lesson.start_time.strftime('%H:%M') }} – {{ lesson.end_time.strftime('%H:%M') }}<br>
+                                    {{ lesson.teacher_name }}, ауд. {{ lesson.room_number or '?' }}
+                                    <button class="btn btn-sm btn-outline-danger float-end remove-lesson" data-lesson-id="{{ lesson.id }}">✖</button>
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-muted">Нет занятий</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <button class="carousel-control-prev" type="button" data-bs-target="#dayCarousel" data-bs-slide="prev">
+            <span class="carousel-control-prev-icon bg-dark rounded-circle" aria-hidden="true"></span>
+        </button>
+        <button class="carousel-control-next" type="button" data-bs-target="#dayCarousel" data-bs-slide="next">
+            <span class="carousel-control-next-icon bg-dark rounded-circle" aria-hidden="true"></span>
+        </button>
+    </div>
+    <div class="mt-2 text-center">
+        <small>Свайпайте или нажимайте стрелки для смены дня</small>
+    </div>
+</div>
+
+<!-- Модальное окно для деталей занятия -->
+<div class="modal fade" id="lessonModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Детали занятия</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="modalBody">
+                ...
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Функция показа деталей (клик по lesson-card)
+    document.querySelectorAll('.lesson-card').forEach(card => {
+        card.addEventListener('click', function(e) {
+            if(e.target.classList.contains('remove-lesson')) return;
+            const lessonId = this.dataset.lessonId;
+            fetch(`/lesson_details/${lessonId}`)
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('modalBody').innerHTML = `
+                        <p><strong>Предмет:</strong> ${data.subject}</p>
+                        <p><strong>Тип:</strong> ${data.type}</p>
+                        <p><strong>Преподаватель:</strong> ${data.teacher}</p>
+                        <p><strong>Время:</strong> ${data.start} – ${data.end}</p>
+                        <p><strong>Аудитория:</strong> ${data.room}, корпус ${data.building}</p>
+                        <p><strong>Адрес:</strong> ${data.address}</p>
+                        <p><strong>Описание:</strong> ${data.description || '—'}</p>
+                    `;
+                    new bootstrap.Modal(document.getElementById('lessonModal')).show();
+                });
+        });
+    });
+
+    // Удаление занятия
+    document.querySelectorAll('.remove-lesson').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if(confirm('Удалить это занятие из расписания?')) {
+                const lessonId = this.dataset.lessonId;
+                fetch(`/remove_lesson/${lessonId}`, {method: 'POST'})
+                    .then(() => location.reload());
+            }
+        });
+    });
+
+    // Переключение вида "День/Неделя" для мобильных
+    const viewDayBtn = document.getElementById('viewDayBtn');
+    const viewWeekBtn = document.getElementById('viewWeekBtn');
+    const dayCarousel = document.getElementById('dayCarousel');
+    if(viewDayBtn && viewWeekBtn && dayCarousel) {
+        viewDayBtn.addEventListener('click', () => {
+            viewDayBtn.classList.add('active');
+            viewWeekBtn.classList.remove('active');
+            dayCarousel.style.display = 'block';
+            document.getElementById('desktopView')?.classList.add('d-none');
+        });
+        viewWeekBtn.addEventListener('click', () => {
+            viewWeekBtn.classList.add('active');
+            viewDayBtn.classList.remove('active');
+            // Для недели на мобильном – можно показать упрощённую таблицу, либо переиспользовать десктопный вид с горизонтальным скроллом
+            dayCarousel.style.display = 'none';
+            const weekView = document.getElementById('desktopView');
+            if(weekView) {
+                weekView.classList.remove('d-none');
+                weekView.classList.add('table-responsive');
+            }
+        });
+    }
+</script>
+{% endblock %}
+
+<table class="table table-bordered text-center align-middle">
+    <thead class="table-dark">
+        <tr>
+            <th>Время</th>
+            {% for d in [1,2,3,4,5,6,7] %}
+                {% set days_ru = {1:'Пн',2:'Вт',3:'Ср',4:'Чт',5:'Пт',6:'Сб',7:'Вс'} %}
+                <th>{{ days_ru[d] }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% set times = [] %}
+        {# Собираем все уникальные временные слоты из занятий студента #}
+        {% for day in days %}
+            {% for lesson in days[day] %}
+                {% set slot = lesson.start_time.strftime('%H:%M') + '-' + lesson.end_time.strftime('%H:%M') %}
+                {% if slot not in times %}
+                    {% set _ = times.append(slot) %}
+                {% endif %}
+            {% endfor %}
+        {% endfor %}
+        {% for time_slot in times|sort %}
+            <tr>
+                <td class="bg-light fw-bold">{{ time_slot }}</td>
+                {% for day_num in [1,2,3,4,5,6,7] %}
+                    <td>
+                        {% for lesson in days[day_num] %}
+                            {% if lesson.start_time.strftime('%H:%M')+'-'+lesson.end_time.strftime('%H:%M') == time_slot %}
+                                {% set color = lesson.lesson_type.color_code if lesson.lesson_type else 'secondary' %}
+                                <div class="lesson-card p-1 border rounded bg-{{ color }} bg-opacity-25" data-lesson-id="{{ lesson.id }}">
+                                    <strong>{{ lesson.subject_name }}</strong><br>
+                                    {{ lesson.teacher_name }}<br>
+                                    {{ lesson.room_number or '' }}
+                                    <button class="btn btn-sm btn-danger remove-lesson mt-1" data-lesson-id="{{ lesson.id }}">✖</button>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </td>
+                {% endfor %}
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>

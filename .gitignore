@@ -1,0 +1,35 @@
+#Python
+__pycdche__/
+*.py[cod]
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+#Виртуальное окружение
+venv/
+env/
+ENV/
+.venv/
+#Конфиги с секретами
+config.py
+.env
+*.conf
+*.secret
+#Базы данных (SQLite)
+*.db
+*.sqlite
+*.sqlite3
+instance/
+#Логи
+*.log
+#IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+#Flask
+flask_session/
+.session/
+#Парсер
+parsers/__pycache__/
